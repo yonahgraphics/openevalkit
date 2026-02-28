@@ -1,0 +1,26 @@
+[project]
+name = "openevalkit"
+version = "0.1.0"
+description = "Open evaluation kit for LLM systems"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+keywords = ["llm", "agent", "evaluation", "judge", "nlp", "ml",  "evals", "generative"]
+dependencies = [
+    "litellm>=1.81.9",
+    "numpy>=2.0.2",
+    "pandas>=2.3.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.10.0,<0.11.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "black>=25.11.0",
+    "mypy>=1.19.1",
+    "pytest>=8.4.2",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.15.0",
+]

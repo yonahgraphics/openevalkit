@@ -1,0 +1,27 @@
+# -------------------------------
+# Python-generated files
+# -------------------------------
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# -------------------------------
+# Virtual environments
+# -------------------------------
+.venv/
+
+# -------------------------------
+# macOS metadata files
+# -------------------------------
+.DS_Store
+
+# -------------------------------
+# Linter / type-checker caches
+# -------------------------------
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
