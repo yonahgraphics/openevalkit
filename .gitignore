@@ -25,3 +25,7 @@ wheels/
 .pytest_cache/
 .ruff_cache/
 
+# -------------------------------
+# PyPi token management
+# -------------------------------
+.pypirc

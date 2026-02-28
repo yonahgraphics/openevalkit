@@ -28,7 +28,7 @@ from openevalkit.judgment import Judgment
 from openevalkit.config import EvalConfig
 
 # Main function
-from openevalkit import evaluate 
+from openevalkit.evaluate import evaluate 
 
 # Results
 from openevalkit.result import EvaluationResult

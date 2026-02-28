@@ -55,7 +55,7 @@ dataset = Dataset([
 
 ### Evaluate with Traditional Scorers
 ```python
-from openevalkit import evaluate
+from openevalkit.evaluate import evaluate
 from openevalkit.scorers import ExactMatch, RegexMatch, JSONValid, ContainsKeywords
 
 # Exact match
