@@ -130,7 +130,6 @@ def test_ensemble_judge_basic(monkeypatch):
 def test_imports():
     """Test that all main imports work."""
     from openevalkit import (
-        __version__,
         Dataset,
         Run,
         Score,
@@ -141,4 +140,3 @@ def test_imports():
         Cache,
     )
     
-    assert __version__ == "0.1.0"

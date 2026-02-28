@@ -1,33 +1,125 @@
 # OpenEvalKit
 
-**Universal evaluation framework for LLM systems**
-
-[![PyPI](https://img.shields.io/pypi/v/openevalkit.svg)](https://pypi.org/project/openevalkit/)
+[![PyPI version](https://img.shields.io/pypi/v/openevalkit.svg)](https://pypi.org/project/openevalkit/)
 [![Python](https://img.shields.io/pypi/pyversions/openevalkit.svg)](https://pypi.org/project/openevalkit/)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-OpenEvalKit is a production-grade framework for evaluating LLM systems with traditional metrics, LLM-as-a-judge, and ensemble evaluation.
+Production-grade Python framework for evaluating LLM systems with traditional scorers, LLM judges (OpenAI, Anthropic, Ollama, 100+ models via LiteLLM), ensemble aggregation, and smart caching for cost-effective testing.
 
-## Features
+## Table of Contents
 
-- 📊 **Traditional Scorers** - ExactMatch, Latency, Cost, TokenCount, RegexMatch, JSONValid, ContainsKeywords
-- 🤖 **LLM Judges** - Use any LLM (OpenAI, Anthropic, Ollama, 100+ models) to evaluate quality
-- 🎯 **Ensemble Judges** - Combine multiple judges for more reliable evaluation
-- 💾 **Smart Caching** - Automatic caching with LRU eviction (saves API costs)
-- ⚡ **Parallel Execution** - Fast evaluation with configurable concurrency
-- 🔧 **Flexible** - Custom scorers, judges, and rubrics
+- [Why OpenEvalKit?](#why-openevalkit)
+- [Quick Start](#quick-start)
+- [Installation](#installation)
+  - [From PyPI](#from-pypi)
+  - [From Source](#from-source)
+- [Features](#features)
+- [Examples](#examples)
+  - [Traditional Scorers](#traditional-scorers)
+  - [LLM Judges](#llm-judges)
+  - [Ensemble Evaluation](#ensemble-evaluation)
+  - [Using Local Models (Ollama)](#using-local-models-ollama)
+- [Configuration](#configuration)
+- [Built-in Scorers](#built-in-scorers)
+- [Supported Models](#supported-models)
+- [Custom Scorers](#custom-scorers)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Why OpenEvalKit?
+
+- **Production Ready**: Smart caching with LRU eviction, parallel execution, comprehensive error handling
+- **Cost Effective**: Intelligent caching avoids redundant LLM API calls, saving you money
+- **Flexible Model Support**: Works with 100+ models via [LiteLLM](https://github.com/BerriAI/litellm) - OpenAI, Anthropic, Google, local models via Ollama
+- **Reliable Evaluation**: Ensemble judges with configurable aggregation methods (average, median, majority vote, unanimous)
+- **Developer Friendly**: Clean API, extensive documentation, comprehensive type hints
+- **Battle Tested**: Comprehensive test suite, proven in production environments
+
+## Quick Start
+
+Evaluate your LLM outputs in just a few lines:
+```python
+from openevalkit import Dataset, evaluate
+from openevalkit.judges import LLMJudge, LLMConfig, Rubric
+
+# Create your dataset
+dataset = Dataset([
+    {"input": "Explain Python", "output": "Python is a high-level programming language..."},
+    {"input": "What is AI?", "output": "AI stands for Artificial Intelligence..."},
+])
+
+# Define evaluation criteria
+rubric = Rubric(
+    criteria=["helpfulness", "accuracy", "clarity"],
+    scale="0-1",
+    weights={"helpfulness": 2.0, "accuracy": 3.0, "clarity": 1.0}
+)
+
+# Create a judge
+judge = LLMJudge(
+    llm_config=LLMConfig(model="gpt-4o"),
+    rubric=rubric
+)
+
+# Evaluate!
+results = evaluate(dataset, judges=[judge])
+print(results.aggregates)
+# {'llm_judge_gpt-4o_overall_mean': 0.85, ...}
+```
 
 ## Installation
+
+### From PyPI
 ```bash
 pip install openevalkit
 ```
 
-## Quick Start
+**Recommended**: Use a virtual environment to avoid dependency conflicts:
+```bash
+python -m venv openevalkit_env
+source openevalkit_env/bin/activate  # On Windows: openevalkit_env\Scripts\activate
+pip install openevalkit
+```
 
-### Loading Datasets
+### From Source
+
+OpenEvalKit uses [uv](https://github.com/astral-sh/uv) for fast dependency management:
+```bash
+# Clone the repository
+git clone https://github.com/yonahgraphics/openevalkit.git
+cd openevalkit
+
+# Install uv (if not already installed)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Install dependencies (includes dev dependencies)
+uv sync --dev
+
+**Traditional pip installation:**
+```bash
+git clone https://github.com/yonahgraphics/openevalkit.git
+cd openevalkit
+pip install -e .
+```
+
+## Features
+
+✅ **Traditional Scorers** - ExactMatch, Latency, Cost, TokenCount, RegexMatch, JSONValid, ContainsKeywords  
+✅ **LLM Judges** - Evaluate quality with any LLM (100+ models supported)  
+✅ **Ensemble Judges** - Combine multiple judges for reliable evaluation  
+✅ **Smart Caching** - Automatic result caching with LRU eviction  
+✅ **Parallel Execution** - Fast evaluation with configurable concurrency  
+✅ **Flexible Data Loading** - JSONL, CSV, or in-memory datasets  
+✅ **Comprehensive Configuration** - Timeouts, retries, seed control, progress bars  
+
+## Examples
+
+### Traditional Scorers
 ```python
-from openevalkit import Dataset
+from openevalkit import Dataset, evaluate
+from openevalkit.scorers import ExactMatch, RegexMatch, ContainsKeywords
 
-# From JSONL
+# Create dataset
 dataset = Dataset.from_jsonl(
     "data.jsonl",
     input_field="question",
@@ -35,91 +127,123 @@ dataset = Dataset.from_jsonl(
     reference_field="expected"
 )
 
-# From CSV
-dataset = Dataset.from_csv(
-    "data.csv",
-    input_col="question",
-    output_col="answer",
-    reference_col="expected",
-    metadata_cols=["user_id"],
-    metrics_cols=["latency"]
+# Evaluate with multiple scorers
+results = evaluate(
+    dataset,
+    scorers=[
+        ExactMatch(),
+        RegexMatch(pattern=r'\d+'),  # Contains numbers
+        ContainsKeywords(keywords=["python", "code"], ignore_case=True)
+    ]
 )
 
-# From list
-from openevalkit import Run
-dataset = Dataset([
-    Run(id="1", input="What is 2+2?", output="4", reference="4"),
-    Run(id="2", input="What is 3+3?", output="6", reference="6"),
-])
-```
-
-### Evaluate with Traditional Scorers
-```python
-from openevalkit.evaluate import evaluate
-from openevalkit.scorers import ExactMatch, RegexMatch, JSONValid, ContainsKeywords
-
-# Exact match
-results = evaluate(dataset, scorers=[ExactMatch()])
 print(results.aggregates)
-# {'exact_match': 1.0}
-
-# Regex pattern matching
-scorer = RegexMatch(pattern=r'\d+')  # Check if output contains numbers
-results = evaluate(dataset, scorers=[scorer])
-
-# JSON validation
-json_scorer = JSONValid()
-results = evaluate(dataset, scorers=[json_scorer])
-
-# Keyword detection
-keyword_scorer = ContainsKeywords(keywords=["python", "code"], ignore_case=True)
-results = evaluate(dataset, scorers=[keyword_scorer])
+# {'exact_match': 0.85, 'regex_match_\\d+': 0.92, 'contains_python_code': 0.78}
 ```
 
-### Evaluate with LLM Judge
+### LLM Judges
 ```python
 from openevalkit.judges import LLMJudge, LLMConfig, Rubric
 
-# Create dataset
-dataset = Dataset([
-    {"input": "Explain Python", "output": "Python is a programming language..."},
-])
-
-# Create rubric
+# Define what to evaluate
 rubric = Rubric(
-    criteria=["helpfulness", "accuracy", "clarity"],
+    criteria=["correctness", "clarity", "completeness"],
     scale="0-1",
-    weights={"helpfulness": 2.0, "accuracy": 3.0, "clarity": 1.0}
+    criteria_descriptions={
+        "correctness": "Factually accurate with no errors",
+        "clarity": "Easy to understand and well-structured",
+        "completeness": "Addresses all aspects of the question"
+    },
+    weights={"correctness": 3.0, "clarity": 1.5, "completeness": 1.5}
 )
 
-# Create judge
-judge = LLMJudge(
-    llm_config=LLMConfig(model="gpt-4o"),
+# Use OpenAI
+judge_gpt = LLMJudge(
+    llm_config=LLMConfig(model="gpt-4o", temperature=0.0),
     rubric=rubric
 )
 
-# Evaluate
-results = evaluate(dataset, judges=[judge])
-print(results.aggregates)
-# {'llm_judge_gpt-4o_score': 0.85, 'llm_judge_gpt-4o_helpfulness': 0.9, ...}
+# Use Anthropic
+judge_claude = LLMJudge(
+    llm_config=LLMConfig(model="claude-3-5-sonnet-20241022"),
+    rubric=rubric
+)
+
+results = evaluate(dataset, judges=[judge_gpt, judge_claude])
 ```
 
-### Ensemble Evaluation (Multiple Judges)
+### Ensemble Evaluation
+
+Combine multiple judges for more reliable scores:
 ```python
 from openevalkit.judges import EnsembleJudge
 
-# Combine multiple judges for more reliable evaluation
 ensemble = EnsembleJudge(
     judges=[
         LLMJudge(LLMConfig(model="gpt-4o"), rubric),
         LLMJudge(LLMConfig(model="claude-3-5-sonnet-20241022"), rubric),
         LLMJudge(LLMConfig(model="gpt-4o-mini"), rubric),
     ],
-    method="average",  # or "median", "majority_vote", "unanimous"
-    n_jobs=3  # Parallel execution
+    method="average",  # Options: "average", "median", "majority_vote", "unanimous"
+    min_agreement=0.7,  # Warn if judges disagree
+    n_jobs=3  # Parallel evaluation
 )
 
 results = evaluate(dataset, judges=[ensemble])
+```
+
+### Using Local Models (Ollama)
+
+Run evaluations completely offline with local models:
+```python
+# First, install and start Ollama:
+# curl -fsSL https://ollama.com/install.sh | sh
+# ollama pull llama3
+# ollama serve
+
+judge = LLMJudge(
+    llm_config=LLMConfig(
+        model="ollama/llama3",
+        api_base="http://localhost:11434"
+    ),
+    rubric=rubric
+)
+
+results = evaluate(dataset, judges=[judge])
+```
+
+### Loading Data
+
+**From JSONL:**
+```python
+dataset = Dataset.from_jsonl(
+    "data.jsonl",
+    input_field="question",
+    output_field="answer",
+    reference_field="expected",
+    metadata_cols=["user_id"],
+    metrics_cols=["latency"]
+)
+```
+
+**From CSV:**
+```python
+dataset = Dataset.from_csv(
+    "data.csv",
+    input_col="question",
+    output_col="answer",
+    reference_col="expected"
+)
+```
+
+**From code:**
+```python
+from openevalkit import Run
+
+dataset = Dataset([
+    Run(id="1", input="Q1", output="A1", reference="A1"),
+    Run(id="2", input="Q2", output="A2", reference="A2"),
+])
 ```
 
 ## Configuration
@@ -127,12 +251,24 @@ results = evaluate(dataset, judges=[ensemble])
 from openevalkit import EvalConfig
 
 config = EvalConfig(
+    # Execution
     concurrency=10,           # Parallel runs
-    cache_enabled=True,       # Cache results (saves API costs)
+    timeout=30.0,             # Timeout per run (seconds)
+    
+    # Reproducibility
+    seed=42,                  # For deterministic results
+    
+    # Caching
+    cache_enabled=True,       # Enable smart caching
     cache_max_size_mb=500,    # Cache size limit
-    timeout=30.0,             # Timeout per run
-    seed=42,                  # Reproducible results
-    verbose=True,             # Show progress
+    cache_max_age_days=30,    # Auto-cleanup old entries
+    
+    # Error handling
+    fail_fast=False,          # Continue on errors
+    
+    # Output
+    verbose=True,             # Show detailed progress
+    progress_bar=True,        # Show progress bars
 )
 
 results = evaluate(dataset, judges=[judge], config=config)
@@ -149,58 +285,70 @@ results = evaluate(dataset, judges=[judge], config=config)
 - **JSONValid** - Validate JSON output
 
 ### Performance Metrics
-- **Latency** - Response time from run.metrics
-- **Cost** - API cost from run.metrics
+- **Latency** - Response time from `run.metrics`
+- **Cost** - API cost from `run.metrics`
 - **TokenCount** - Token usage (exact or estimated)
 
 ## Supported Models
 
-Via [LiteLLM](https://github.com/BerriAI/litellm), supports 100+ models:
+Via [LiteLLM](https://github.com/BerriAI/litellm), OpenEvalKit supports 100+ models:
 
 - **OpenAI**: gpt-4o, gpt-4o-mini, gpt-4-turbo, gpt-3.5-turbo
 - **Anthropic**: claude-3-5-sonnet, claude-3-opus, claude-3-haiku
-- **Google**: gemini-pro, gemini-1.5-pro
-- **Ollama**: llama3, mistral, phi (local models)
+- **Google**: gemini-pro, gemini-1.5-pro, gemini-1.5-flash
+- **Local (Ollama)**: llama3, mistral, phi, qwen
 - **Cohere, Replicate, HuggingFace, and more**
 
 ## Custom Scorers
+
+Create your own scorers:
 ```python
 from openevalkit.scorers.base import Scorer
 from openevalkit import Score
 
-class ContainsWord(Scorer):
-    name = "contains_word"
+class SentimentScorer(Scorer):
+    name = "sentiment"
     requires_reference = False
-    
-    def __init__(self, word: str):
-        self.word = word
+    cacheable = True  # Cache expensive computations
     
     def score(self, run):
-        has_word = self.word.lower() in run.output.lower()
+        # Your scoring logic here
+        sentiment = analyze_sentiment(run.output)  # Your function
         return Score(
-            value=1.0 if has_word else 0.0,
-            reason=f"Word '{self.word}' {'found' if has_word else 'not found'}"
+            value=sentiment,
+            reason=f"Detected sentiment: {sentiment}",
+            metadata={"analyzer": "custom"}
         )
 
-results = evaluate(dataset, scorers=[ContainsWord("Python")])
+# Use it
+results = evaluate(dataset, scorers=[SentimentScorer()])
 ```
-
-## Why OpenEvalKit?
-
-- **Production Ready**: Smart caching, parallel execution, error handling
-- **Cost Effective**: Cache LLM judgments to avoid redundant API calls
-- **Flexible**: Works with any LLM provider via LiteLLM
-- **Reliable**: Ensemble judges with configurable aggregation
-- **Simple**: Clean API, comprehensive documentation
-
-## Documentation
-
-Coming soon! For now, see examples above and docstrings.
-
-## License
-
-MIT
 
 ## Contributing
 
-Contributions welcome! Please open an issue or PR.
+Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+**Quick start for contributors:**
+```bash
+# Clone and setup
+git clone https://github.com/yonahgraphics/openevalkit.git
+cd openevalkit
+uv pip install -e ".[dev]"
+
+# Run tests
+pytest tests/
+
+# Format code
+black .
+ruff check .
+```
+
+## License
+
+MIT License - see [LICENSE](LICENSE) for details.
+
+---
+
+**Made with ❤️ for the LLM and Agent evaluation community**
+
+**Star us on GitHub** if you find OpenEvalKit useful!
