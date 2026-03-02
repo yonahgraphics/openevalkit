@@ -58,19 +58,22 @@ class Judge(ABC):
     def aggregate(self, judgments: List[Judgment]) -> Dict[str, float]:
         """
         Aggregate judgments across multiple runs.
-        
-        Returns per-criterion statistics across all runs:
-        {
-            'helpfulness_mean': 0.85,
-            'helpfulness_median': 0.87,
-            'clarity_mean': 0.78,
-            'clarity_median': 0.80,
-            'overall_mean': 0.815
-        }
-        
+
+        Returns per-criterion statistics across all runs.
+
+        Example return value::
+
+            {
+                'helpfulness_mean': 0.85,
+                'helpfulness_median': 0.87,
+                'clarity_mean': 0.78,
+                'clarity_median': 0.80,
+                'overall_mean': 0.815
+            }
+
         Args:
             judgments: List of Judgment objects from all runs
-            
+
         Returns:
             Dict of metric_name -> aggregate_value
         """
