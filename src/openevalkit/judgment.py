@@ -1,5 +1,3 @@
-# src/openevalkit/judgment.py
-
 """Judgment class for LLM judge results."""
 
 from typing import Dict, Any, Optional

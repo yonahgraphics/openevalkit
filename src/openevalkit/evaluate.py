@@ -1,5 +1,3 @@
-# src/openevalkit/core.py
-
 """Main evaluation function."""
 from typing import List, Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError
