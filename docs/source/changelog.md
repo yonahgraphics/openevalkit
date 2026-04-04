@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.7 (2026-04-04)
+
+- `evaluate()` now warns clearly when evaluations fail instead of returning empty results silently.
+- `Dataset()` now validates items are `Run` objects, raising `TypeError` for dicts or other types.
+
 ## v0.1.6 (2026-04-04)
 
 - Added 10 new scorers across 4 categories:

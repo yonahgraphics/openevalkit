@@ -1,6 +1,6 @@
 [project]
 name = "openevalkit"
-version = "0.1.6"
+version = "0.1.7"
 description = "Open evaluation kit for LLM systems"
 readme = "README.md"
 requires-python = ">=3.9"
