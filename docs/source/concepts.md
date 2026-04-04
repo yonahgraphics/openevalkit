@@ -71,12 +71,6 @@ dataset = Dataset([
     Run(id="2", input="Q2", output="A2", reference="A2"),
 ])
 
-# From a list of dicts (auto-converted)
-dataset = Dataset([
-    {"input": "Q1", "output": "A1"},
-    {"input": "Q2", "output": "A2"},
-])
-
 # From files
 dataset = Dataset.from_jsonl("data.jsonl")
 dataset = Dataset.from_csv("data.csv")

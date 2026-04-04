@@ -14,8 +14,9 @@ sys.path.insert(0, os.path.abspath("../../src"))
 project = "OpenEvalKit"
 copyright = "2026, Yonah Byarugaba"
 author = "Yonah Byarugaba"
-release = "0.1.5"
-version = "0.1"
+from openevalkit import __version__
+release = __version__
+version = __version__
 
 # -- General configuration ---------------------------------------------------
 extensions = [

@@ -16,17 +16,15 @@ caching to give you reliable, cost-effective evaluation of your AI outputs.
 
 .. code-block:: python
 
-   from openevalkit import Dataset, evaluate
-   from openevalkit.judges import LLMJudge, LLMConfig, Rubric
+   from openevalkit import Dataset, Run, evaluate
+   from openevalkit.scorers import ExactMatch, BLEU, TokenF1
 
    dataset = Dataset([
-       {"input": "Explain Python", "output": "Python is a high-level language..."},
+       Run(id="1", input="What is 2+2?", output="4", reference="4"),
+       Run(id="2", input="Capital of France?", output="Paris", reference="Paris"),
    ])
 
-   rubric = Rubric(criteria=["helpfulness", "accuracy"], scale="0-1")
-   judge = LLMJudge(LLMConfig(model="gpt-4o"), rubric)
-
-   results = evaluate(dataset, judges=[judge])
+   results = evaluate(dataset, scorers=[ExactMatch(), BLEU(max_n=2), TokenF1()])
    print(results.aggregates)
 
 
