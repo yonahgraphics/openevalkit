@@ -39,29 +39,46 @@ Production-grade Python framework for evaluating LLM systems with traditional sc
 
 Evaluate your LLM outputs in just a few lines:
 ```python
-from openevalkit import Dataset, evaluate
-from openevalkit.judges import LLMJudge, LLMConfig, Rubric
+from openevalkit import Dataset, Run, evaluate
+from openevalkit.scorers import ExactMatch, BLEU, TokenF1
 
 # Create your dataset
 dataset = Dataset([
-    {"input": "Explain Python", "output": "Python is a high-level programming language..."},
-    {"input": "What is AI?", "output": "AI stands for Artificial Intelligence..."},
+    Run(id="1", input="What is 2+2?", output="4", reference="4"),
+    Run(id="2", input="Capital of France?", output="Paris", reference="Paris"),
+    Run(id="3", input="Translate hello", output="hola amigo", reference="hola"),
 ])
 
-# Define evaluation criteria
+# Evaluate with multiple scorers
+results = evaluate(
+    dataset,
+    scorers=[ExactMatch(), BLEU(max_n=2), TokenF1()]
+)
+print(results.aggregates)
+# {'exact_match': 0.6667, 'bleu_mean': 0.8165, 'token_f1_mean': 0.8889, ...}
+```
+
+### With LLM Judges
+```python
+from openevalkit import Dataset, Run, evaluate
+from openevalkit.judges import LLMJudge, LLMConfig, Rubric
+
+dataset = Dataset([
+    Run(id="1", input="Explain Python", output="Python is a high-level programming language..."),
+    Run(id="2", input="What is AI?", output="AI stands for Artificial Intelligence..."),
+])
+
 rubric = Rubric(
     criteria=["helpfulness", "accuracy", "clarity"],
     scale="0-1",
     weights={"helpfulness": 2.0, "accuracy": 3.0, "clarity": 1.0}
 )
 
-# Create a judge
 judge = LLMJudge(
     llm_config=LLMConfig(model="gpt-4o"),
     rubric=rubric
 )
 
-# Evaluate!
 results = evaluate(dataset, judges=[judge])
 print(results.aggregates)
 # {'llm_judge_gpt-4o_overall_mean': 0.85, ...}
@@ -94,6 +111,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 # Install dependencies (includes dev dependencies)
 uv sync --dev
+```
 
 **Traditional pip installation:**
 ```bash
@@ -104,20 +122,20 @@ pip install -e .
 
 ## Features
 
-✅ **Traditional Scorers** - ExactMatch, Latency, Cost, TokenCount, RegexMatch, JSONValid, ContainsKeywords  
-✅ **LLM Judges** - Evaluate quality with any LLM (100+ models supported)  
-✅ **Ensemble Judges** - Combine multiple judges for reliable evaluation  
-✅ **Smart Caching** - Automatic result caching with LRU eviction  
-✅ **Parallel Execution** - Fast evaluation with configurable concurrency  
-✅ **Flexible Data Loading** - JSONL, CSV, or in-memory datasets  
-✅ **Comprehensive Configuration** - Timeouts, retries, seed control, progress bars  
+- **17 Built-in Scorers** - Text similarity, token-level, structural, semantic, and performance metrics
+- **LLM Judges** - Evaluate quality with any LLM (100+ models supported)
+- **Ensemble Judges** - Combine multiple judges for reliable evaluation
+- **Smart Caching** - Automatic result caching with LRU eviction
+- **Parallel Execution** - Fast evaluation with configurable concurrency
+- **Flexible Data Loading** - JSONL, CSV, or in-memory datasets
+- **Comprehensive Configuration** - Timeouts, retries, seed control, progress bars
 
 ## Examples
 
 ### Traditional Scorers
 ```python
 from openevalkit import Dataset, evaluate
-from openevalkit.scorers import ExactMatch, RegexMatch, ContainsKeywords
+from openevalkit.scorers import ExactMatch, RegexMatch, ContainsKeywords, BLEU, TokenF1
 
 # Create dataset
 dataset = Dataset.from_jsonl(
@@ -133,12 +151,14 @@ results = evaluate(
     scorers=[
         ExactMatch(),
         RegexMatch(pattern=r'\d+'),  # Contains numbers
-        ContainsKeywords(keywords=["python", "code"], ignore_case=True)
+        ContainsKeywords(keywords=["python", "code"], ignore_case=True),
+        BLEU(),                      # N-gram precision
+        TokenF1(),                   # Token-level F1
     ]
 )
 
 print(results.aggregates)
-# {'exact_match': 0.85, 'regex_match_\\d+': 0.92, 'contains_python_code': 0.78}
+# {'exact_match': 0.85, 'bleu_mean': 0.72, 'token_f1_mean': 0.91, ...}
 ```
 
 ### LLM Judges
@@ -221,8 +241,8 @@ dataset = Dataset.from_jsonl(
     input_field="question",
     output_field="answer",
     reference_field="expected",
-    metadata_cols=["user_id"],
-    metrics_cols=["latency"]
+    metadata_fields=["user_id"],
+    metrics_fields=["latency"]
 )
 ```
 
@@ -276,18 +296,34 @@ results = evaluate(dataset, judges=[judge], config=config)
 
 ## Built-in Scorers
 
-### String Matching
+### Reference-Based
 - **ExactMatch** - Exact string comparison with reference
+
+### Text Similarity
+- **LevenshteinDistance** - Normalized edit distance (0-1)
+- **FuzzyMatch** - Fuzzy string similarity via `difflib`
+- **BLEU** - N-gram precision with brevity penalty
+- **ROUGE** - ROUGE-L (longest common subsequence F1)
+
+### Token-Level
+- **TokenF1** - Token overlap F1 score (precision/recall)
+- **LengthRatio** - Output-to-reference length ratio
+
+### Rule-Based
 - **RegexMatch** - Pattern matching with regex
 - **ContainsKeywords** - Check for required keywords
-
-### Structure Validation
 - **JSONValid** - Validate JSON output
+- **StartsWith** - Check output prefix
+- **EndsWith** - Check output suffix
+- **LengthCheck** - Validate output length bounds
 
 ### Performance Metrics
 - **Latency** - Response time from `run.metrics`
 - **Cost** - API cost from `run.metrics`
 - **TokenCount** - Token usage (exact or estimated)
+
+### Semantic
+- **CosineSimilarity** - Embedding-based semantic similarity (via litellm)
 
 ## Supported Models
 
@@ -333,13 +369,12 @@ Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for gui
 # Clone and setup
 git clone https://github.com/yonahgraphics/openevalkit.git
 cd openevalkit
-uv pip install -e ".[dev]"
+uv sync --dev
 
 # Run tests
-pytest tests/
+uv run pytest tests/
 
 # Format code
-black .
 ruff check .
 ```
 
@@ -349,6 +384,6 @@ MIT License - see [LICENSE](LICENSE.md) for details.
 
 ---
 
-**Made with ❤️ for the LLM and Agent evaluation community**
+**Made with love for the LLM and Agent evaluation community**
 
 **Star us on GitHub** if you find OpenEvalKit useful!

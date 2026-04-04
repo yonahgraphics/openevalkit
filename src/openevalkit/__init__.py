@@ -2,15 +2,17 @@
 OpenEvalKit: Universal evaluation framework for LLM systems.
 
 Examples:
-    >>> from openevalkit import Dataset, evaluate
-    >>> from openevalkit.scorers import ExactMatch
+    >>> from openevalkit import Dataset, Run, evaluate
+    >>> from openevalkit.scorers import ExactMatch, BLEU, TokenF1
     >>> from openevalkit.judges import LLMJudge, LLMConfig, Rubric
-    >>> 
+    >>>
     >>> # Evaluate with scorers
-    >>> dataset = Dataset.from_jsonl("data.jsonl")
+    >>> dataset = Dataset([
+    ...     Run(id="1", input="Q", output="A", reference="A"),
+    ... ])
     >>> results = evaluate(dataset, scorers=[ExactMatch()])
     >>> print(results.aggregates)
-    >>> 
+    >>>
     >>> # Evaluate with judges
     >>> rubric = Rubric(criteria=["helpfulness"], scale="0-1")
     >>> judge = LLMJudge(LLMConfig(model="gpt-4o"), rubric)

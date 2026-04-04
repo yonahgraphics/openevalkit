@@ -160,19 +160,23 @@ def evaluate(
     
     failed_runs.extend(failed)
     
-    # Aggregate scores
+    # Aggregate scores (filter out None from parallel pre-allocation)
     aggregates = {}
     for scorer in scorers:
         if scorer.name in all_scores:
-            agg = scorer.aggregate(all_scores[scorer.name])
-            aggregates.update(agg)
-    
-    # Aggregate judgments
+            valid_scores = [s for s in all_scores[scorer.name] if s is not None]
+            if valid_scores:
+                agg = scorer.aggregate(valid_scores)
+                aggregates.update(agg)
+
+    # Aggregate judgments (filter out None from parallel pre-allocation)
     for judge in judges:
         if judge.name in all_judgments:
-            agg = judge.aggregate(all_judgments[judge.name])
-            # Prefix with judge name to avoid collisions
-            aggregates.update({f"{judge.name}_{k}": v for k, v in agg.items()})
+            valid_judgments = [j for j in all_judgments[judge.name] if j is not None]
+            if valid_judgments:
+                agg = judge.aggregate(valid_judgments)
+                # Prefix with judge name to avoid collisions
+                aggregates.update({f"{judge.name}_{k}": v for k, v in agg.items()})
     
     elapsed = time.time() - start_time
     

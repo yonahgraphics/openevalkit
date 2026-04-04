@@ -1004,6 +1004,25 @@ class TestEvaluate:
         results = evaluate(ds, scorers=[ExactMatch()], config=cfg)
         assert len(results.scores["exact_match"]) == 2
 
+    def test_judge_failure_gives_clear_error(self, monkeypatch):
+        """When all judge calls fail, aggregation should not crash with AttributeError."""
+        def mock_completion(*args, **kwargs):
+            raise Exception("No API key set")
+
+        import litellm
+        monkeypatch.setattr(litellm, "completion", mock_completion)
+
+        runs = [Run(id="1", input="q", output="a")]
+        ds = Dataset(runs=runs)
+        rubric = Rubric(criteria=["helpfulness"], scale="0-1")
+        judge = LLMJudge(LLMConfig(model="gpt-4o"), rubric)
+        cfg = EvalConfig(cache_enabled=False, fail_fast=False, progress_bar=False)
+
+        # Should not raise AttributeError on NoneType
+        results = evaluate(ds, judges=[judge], config=cfg)
+        assert len(results.failed_runs) == 1
+        assert results.aggregates == {} or "overall_mean" not in results.aggregates
+
 
 # ============================================================
 # Imports
