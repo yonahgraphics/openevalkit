@@ -193,6 +193,272 @@ scorer = TokenCount(estimate_if_missing=False)
 | Aggregation | Mean, median, std |
 
 
+### StartsWith
+
+Checks if output starts with a given prefix.
+
+```python
+from openevalkit.scorers import StartsWith
+
+scorer = StartsWith(prefix="Answer:")
+
+# Case-insensitive
+scorer = StartsWith(prefix="answer:", ignore_case=True)
+```
+
+| Property | Value |
+|----------|-------|
+| Requires reference | No |
+| Score type | `bool` |
+| Aggregation | Accuracy (% True) |
+
+**Parameters:**
+
+- `prefix` (`str`) — Prefix string to check for.
+- `ignore_case` (`bool`) — Case-insensitive matching. Default: `False`.
+
+
+### EndsWith
+
+Checks if output ends with a given suffix.
+
+```python
+from openevalkit.scorers import EndsWith
+
+scorer = EndsWith(suffix=".")
+
+# Case-insensitive
+scorer = EndsWith(suffix="</response>", ignore_case=True)
+```
+
+| Property | Value |
+|----------|-------|
+| Requires reference | No |
+| Score type | `bool` |
+| Aggregation | Accuracy (% True) |
+
+**Parameters:**
+
+- `suffix` (`str`) — Suffix string to check for.
+- `ignore_case` (`bool`) — Case-insensitive matching. Default: `False`.
+
+
+### LengthCheck
+
+Validates that output length is within specified bounds.
+
+```python
+from openevalkit.scorers import LengthCheck
+
+# Require at least 10 characters, at most 500
+scorer = LengthCheck(min_length=10, max_length=500)
+
+# Only check minimum length
+scorer = LengthCheck(min_length=1)
+```
+
+| Property | Value |
+|----------|-------|
+| Requires reference | No |
+| Score type | `bool` |
+| Aggregation | Accuracy (% True) |
+
+**Parameters:**
+
+- `min_length` (`int`) — Minimum allowed length (inclusive). Default: `0`.
+- `max_length` (`int` or `None`) — Maximum allowed length (inclusive). `None` means no upper limit.
+
+The score metadata includes the actual length:
+
+```python
+score = scorer.score(run)
+score.metadata["actual_length"]  # 42
+```
+
+
+### LevenshteinDistance
+
+Normalized Levenshtein similarity between output and reference. Returns a float
+in [0.0, 1.0] where 1.0 means identical strings.
+
+```python
+from openevalkit.scorers import LevenshteinDistance
+
+scorer = LevenshteinDistance()
+```
+
+| Property | Value |
+|----------|-------|
+| Requires reference | Yes |
+| Score type | `float` (0.0–1.0) |
+| Aggregation | Mean, median, std |
+
+**Example:**
+
+```python
+run = Run(id="1", input="q", output="kitten", reference="sitting")
+score = scorer.score(run)
+# score.value ≈ 0.571 (edit distance 3 / max length 7)
+```
+
+
+### FuzzyMatch
+
+Fuzzy string similarity using Python's `difflib.SequenceMatcher`. Returns a float
+in [0.0, 1.0] where 1.0 means identical. Handles reordering and partial matches
+better than edit distance.
+
+```python
+from openevalkit.scorers import FuzzyMatch
+
+scorer = FuzzyMatch()
+```
+
+| Property | Value |
+|----------|-------|
+| Requires reference | Yes |
+| Score type | `float` (0.0–1.0) |
+| Aggregation | Mean, median, std |
+
+
+### BLEU
+
+BLEU score measuring n-gram precision with brevity penalty. Standard machine
+translation / NLG metric. Returns a float in [0.0, 1.0].
+
+```python
+from openevalkit.scorers import BLEU
+
+# Default: up to 4-grams
+scorer = BLEU()
+
+# Use only unigrams and bigrams
+scorer = BLEU(max_n=2)
+```
+
+| Property | Value |
+|----------|-------|
+| Requires reference | Yes |
+| Score type | `float` (0.0–1.0) |
+| Aggregation | Mean, median, std |
+
+**Parameters:**
+
+- `max_n` (`int`) — Maximum n-gram order. Default: `4`.
+
+
+### ROUGE
+
+ROUGE-L score based on longest common subsequence (LCS). Returns the F1 measure
+of LCS-based precision and recall. Standard summarization metric.
+
+```python
+from openevalkit.scorers import ROUGE
+
+scorer = ROUGE()
+```
+
+| Property | Value |
+|----------|-------|
+| Requires reference | Yes |
+| Score type | `float` (0.0–1.0) |
+| Aggregation | Mean, median, std |
+
+The score metadata includes precision, recall, and LCS length:
+
+```python
+score = scorer.score(run)
+score.metadata["precision"]   # LCS / output length
+score.metadata["recall"]      # LCS / reference length
+score.metadata["lcs_length"]  # Length of longest common subsequence
+```
+
+
+### TokenF1
+
+Token-level F1 score (harmonic mean of precision and recall). Computes token
+overlap between output and reference using whitespace tokenization. Standard QA
+metric (used by SQuAD).
+
+```python
+from openevalkit.scorers import TokenF1
+
+# Default: case-sensitive, with punctuation
+scorer = TokenF1()
+
+# Case-insensitive, ignoring punctuation
+scorer = TokenF1(ignore_case=True, ignore_punctuation=True)
+```
+
+| Property | Value |
+|----------|-------|
+| Requires reference | Yes |
+| Score type | `float` (0.0–1.0) |
+| Aggregation | Mean, median, std |
+
+**Parameters:**
+
+- `ignore_case` (`bool`) — Lowercase before tokenizing. Default: `False`.
+- `ignore_punctuation` (`bool`) — Remove punctuation before tokenizing. Default: `False`.
+
+The score metadata includes precision, recall, and common token count:
+
+```python
+score = scorer.score(run)
+score.metadata["precision"]      # common / output tokens
+score.metadata["recall"]         # common / reference tokens
+score.metadata["common_tokens"]  # Number of overlapping tokens
+```
+
+
+### LengthRatio
+
+Ratio of output length to reference length (character-based). A value of 1.0 means
+equal length. Values > 1.0 mean the output is longer, < 1.0 means shorter.
+
+```python
+from openevalkit.scorers import LengthRatio
+
+scorer = LengthRatio()
+```
+
+| Property | Value |
+|----------|-------|
+| Requires reference | Yes |
+| Score type | `float` |
+| Aggregation | Mean, median, std |
+
+
+### CosineSimilarity
+
+Semantic similarity between output and reference using embeddings. Uses
+`litellm.embedding()` to get embeddings from any supported provider and computes
+cosine similarity.
+
+```python
+from openevalkit.scorers import CosineSimilarity
+
+# Default: OpenAI text-embedding-3-small
+scorer = CosineSimilarity()
+
+# Custom model
+scorer = CosineSimilarity(model="text-embedding-3-large")
+```
+
+| Property | Value |
+|----------|-------|
+| Requires reference | Yes |
+| Requires API key | Yes (embedding provider) |
+| Score type | `float` (0.0–1.0) |
+| Aggregation | Mean, median, std |
+| Cacheable | Yes |
+
+**Parameters:**
+
+- `model` (`str`) — Embedding model name (any litellm-supported model). Default: `"text-embedding-3-small"`.
+- `**kwargs` — Additional keyword arguments passed to `litellm.embedding()`.
+
+
 ## Using Multiple Scorers
 
 You can apply multiple scorers in a single evaluation:

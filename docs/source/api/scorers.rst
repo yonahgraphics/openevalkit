@@ -35,6 +35,65 @@ Rule-Based Scorers
    :undoc-members:
    :show-inheritance:
 
+.. autoclass:: openevalkit.scorers.rule.StartsWith
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: openevalkit.scorers.rule.EndsWith
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: openevalkit.scorers.rule.LengthCheck
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Text Similarity Scorers
+-----------------------
+
+.. autoclass:: openevalkit.scorers.similarity.LevenshteinDistance
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: openevalkit.scorers.similarity.FuzzyMatch
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: openevalkit.scorers.similarity.BLEU
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: openevalkit.scorers.similarity.ROUGE
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Token-Level Scorers
+-------------------
+
+.. autoclass:: openevalkit.scorers.token.TokenF1
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: openevalkit.scorers.token.LengthRatio
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Semantic Scorers
+----------------
+
+.. autoclass:: openevalkit.scorers.semantic.CosineSimilarity
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 Performance Scorers
 -------------------
 

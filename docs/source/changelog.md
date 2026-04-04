@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.6 (2026-04-04)
+
+- Added 10 new scorers across 4 categories:
+  - **Text Similarity**: `LevenshteinDistance`, `FuzzyMatch`, `BLEU`, `ROUGE` (ROUGE-L)
+  - **Token-Level**: `TokenF1`, `LengthRatio`
+  - **Structural**: `StartsWith`, `EndsWith`, `LengthCheck`
+  - **Semantic**: `CosineSimilarity` (embedding-based via litellm)
+- No new dependencies — all scorers use stdlib, numpy, and litellm (existing deps).
+- Added comprehensive test suite (177 tests).
+
 ## v0.1.5 (2026-03-01)
 
 - Added project links to PyPI (Homepage, Repository, Bug Tracker, Changelog, Documentation).

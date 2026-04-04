@@ -2,7 +2,7 @@
 
 import re
 import json
-from typing import Optional, List
+from typing import Optional, List, Union
 
 from openevalkit.scorers.base import Scorer
 from openevalkit.score import Score
@@ -159,17 +159,17 @@ class ContainsKeywords(Scorer):
     
     def score(self, run: Run) -> Score:
         """Check if all keywords present."""
-        
+
         output_str = str(run.output)
         if self.ignore_case:
             output_str = output_str.lower()
             keywords = [k.lower() for k in self.keywords]
         else:
             keywords = self.keywords
-        
+
         found = [kw for kw in keywords if kw in output_str]
         all_found = len(found) == len(keywords)
-        
+
         return Score(
             value=all_found,
             reason=f"Found {len(found)}/{len(keywords)} keywords",
@@ -179,7 +179,149 @@ class ContainsKeywords(Scorer):
             }
         )
 
-    
+
+class StartsWith(Scorer):
+    """
+    Checks if output starts with a given prefix.
+
+    Examples:
+        >>> scorer = StartsWith(prefix="Answer:")
+        >>> run = Run(id="1", input="q", output="Answer: 42")
+        >>> score = scorer.score(run)
+        >>> score.value
+        True
+    """
+
+    name = "starts_with"
+    requires_reference = False
+    cacheable = False
+
+    def __init__(self, prefix: str, ignore_case: bool = False):
+        """
+        Args:
+            prefix: The prefix string to check for.
+            ignore_case: Whether to ignore case when matching.
+        """
+        self.prefix = prefix
+        self.ignore_case = ignore_case
+        self.name = f"starts_with_{prefix[:20]}"
+
+    def score(self, run: Run) -> Score:
+        """Check if output starts with prefix."""
+        output_str = str(run.output)
+        prefix = self.prefix
+
+        if self.ignore_case:
+            output_str = output_str.lower()
+            prefix = prefix.lower()
+
+        matches = output_str.startswith(prefix)
+
+        return Score(
+            value=matches,
+            reason=f"Output {'starts' if matches else 'does not start'} with '{self.prefix}'",
+            metadata={"prefix": self.prefix, "ignore_case": self.ignore_case},
+        )
+
+
+class EndsWith(Scorer):
+    """
+    Checks if output ends with a given suffix.
+
+    Examples:
+        >>> scorer = EndsWith(suffix=".")
+        >>> run = Run(id="1", input="q", output="The answer is 42.")
+        >>> score = scorer.score(run)
+        >>> score.value
+        True
+    """
+
+    name = "ends_with"
+    requires_reference = False
+    cacheable = False
+
+    def __init__(self, suffix: str, ignore_case: bool = False):
+        """
+        Args:
+            suffix: The suffix string to check for.
+            ignore_case: Whether to ignore case when matching.
+        """
+        self.suffix = suffix
+        self.ignore_case = ignore_case
+        self.name = f"ends_with_{suffix[:20]}"
+
+    def score(self, run: Run) -> Score:
+        """Check if output ends with suffix."""
+        output_str = str(run.output)
+        suffix = self.suffix
+
+        if self.ignore_case:
+            output_str = output_str.lower()
+            suffix = suffix.lower()
+
+        matches = output_str.endswith(suffix)
+
+        return Score(
+            value=matches,
+            reason=f"Output {'ends' if matches else 'does not end'} with '{self.suffix}'",
+            metadata={"suffix": self.suffix, "ignore_case": self.ignore_case},
+        )
+
+
+class LengthCheck(Scorer):
+    """
+    Validates that output length is within specified bounds.
+
+    Examples:
+        >>> scorer = LengthCheck(min_length=10, max_length=500)
+        >>> run = Run(id="1", input="q", output="Hello world, this is a test.")
+        >>> score = scorer.score(run)
+        >>> score.value
+        True
+    """
+
+    name = "length_check"
+    requires_reference = False
+    cacheable = False
+
+    def __init__(
+        self,
+        min_length: int = 0,
+        max_length: Optional[int] = None,
+    ):
+        """
+        Args:
+            min_length: Minimum allowed length (inclusive). Default: 0.
+            max_length: Maximum allowed length (inclusive). None means no upper limit.
+        """
+        self.min_length = min_length
+        self.max_length = max_length
+
+    def score(self, run: Run) -> Score:
+        """Check if output length is within bounds."""
+        output_str = str(run.output)
+        length = len(output_str)
+
+        above_min = length >= self.min_length
+        below_max = self.max_length is None or length <= self.max_length
+        in_range = above_min and below_max
+
+        if not above_min:
+            reason = f"Too short: {length} < {self.min_length}"
+        elif not below_max:
+            reason = f"Too long: {length} > {self.max_length}"
+        else:
+            reason = f"Length {length} is within bounds"
+
+        return Score(
+            value=in_range,
+            reason=reason,
+            metadata={
+                "actual_length": length,
+                "min_length": self.min_length,
+                "max_length": self.max_length,
+            },
+        )
 
 
 

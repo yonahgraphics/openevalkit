@@ -23,8 +23,11 @@ from openevalkit.errors import (
 from openevalkit.cache import Cache, make_cache_key, get_default_cache_dir
 from openevalkit.scorers.base import Scorer
 from openevalkit.scorers.reference import ExactMatch
-from openevalkit.scorers.rule import RegexMatch, JSONValid, ContainsKeywords
+from openevalkit.scorers.rule import RegexMatch, JSONValid, ContainsKeywords, StartsWith, EndsWith, LengthCheck
 from openevalkit.scorers.performance import Latency, Cost, TokenCount
+from openevalkit.scorers.similarity import LevenshteinDistance, FuzzyMatch, BLEU, ROUGE
+from openevalkit.scorers.token import TokenF1, LengthRatio
+from openevalkit.scorers.semantic import CosineSimilarity
 from openevalkit.judges.base import Judge
 from openevalkit.judges.rubric import Rubric
 from openevalkit.judges.llm_config import LLMConfig
@@ -1029,6 +1032,16 @@ class TestImports:
             RegexMatch,
             JSONValid,
             ContainsKeywords,
+            StartsWith,
+            EndsWith,
+            LengthCheck,
+            LevenshteinDistance,
+            FuzzyMatch,
+            BLEU,
+            ROUGE,
+            TokenF1,
+            LengthRatio,
+            CosineSimilarity,
         )
 
     def test_judges_submodule(self):
@@ -1042,3 +1055,396 @@ class TestImports:
             DEFAULT_JUDGE_TEMPLATE,
             FEWSHOT_JUDGE_TEMPLATE,
         )
+
+
+# ============================================================
+# New Scorers: Structural (rule.py additions)
+# ============================================================
+
+class TestStartsWith:
+    def test_match(self):
+        run = Run(id="1", input="q", output="Answer: 42")
+        s = StartsWith(prefix="Answer:").score(run)
+        assert s.value is True
+
+    def test_no_match(self):
+        run = Run(id="1", input="q", output="The answer is 42")
+        s = StartsWith(prefix="Answer:").score(run)
+        assert s.value is False
+
+    def test_ignore_case(self):
+        run = Run(id="1", input="q", output="answer: 42")
+        s = StartsWith(prefix="Answer:", ignore_case=True).score(run)
+        assert s.value is True
+
+    def test_name(self):
+        scorer = StartsWith(prefix="Hello")
+        assert "starts_with" in scorer.name
+        assert "Hello" in scorer.name
+
+    def test_properties(self):
+        scorer = StartsWith(prefix="x")
+        assert scorer.requires_reference is False
+        assert scorer.cacheable is False
+
+
+class TestEndsWith:
+    def test_match(self):
+        run = Run(id="1", input="q", output="The answer is 42.")
+        s = EndsWith(suffix=".").score(run)
+        assert s.value is True
+
+    def test_no_match(self):
+        run = Run(id="1", input="q", output="The answer is 42")
+        s = EndsWith(suffix=".").score(run)
+        assert s.value is False
+
+    def test_ignore_case(self):
+        run = Run(id="1", input="q", output="Hello WORLD")
+        s = EndsWith(suffix="world", ignore_case=True).score(run)
+        assert s.value is True
+
+    def test_name(self):
+        scorer = EndsWith(suffix=".")
+        assert "ends_with" in scorer.name
+
+
+class TestLengthCheck:
+    def test_in_range(self):
+        run = Run(id="1", input="q", output="Hello world")
+        s = LengthCheck(min_length=5, max_length=100).score(run)
+        assert s.value is True
+
+    def test_too_short(self):
+        run = Run(id="1", input="q", output="Hi")
+        s = LengthCheck(min_length=10).score(run)
+        assert s.value is False
+
+    def test_too_long(self):
+        run = Run(id="1", input="q", output="x" * 200)
+        s = LengthCheck(max_length=100).score(run)
+        assert s.value is False
+
+    def test_no_upper_limit(self):
+        run = Run(id="1", input="q", output="x" * 10000)
+        s = LengthCheck(min_length=1).score(run)
+        assert s.value is True
+
+    def test_metadata(self):
+        run = Run(id="1", input="q", output="hello")
+        s = LengthCheck(min_length=1, max_length=10).score(run)
+        assert s.metadata["actual_length"] == 5
+
+
+# ============================================================
+# New Scorers: Text Similarity (similarity.py)
+# ============================================================
+
+class TestLevenshteinDistance:
+    def test_identical(self):
+        run = Run(id="1", input="q", output="hello", reference="hello")
+        s = LevenshteinDistance().score(run)
+        assert s.value == 1.0
+
+    def test_completely_different(self):
+        run = Run(id="1", input="q", output="abc", reference="xyz")
+        s = LevenshteinDistance().score(run)
+        assert s.value == pytest.approx(0.0)
+
+    def test_partial_match(self):
+        run = Run(id="1", input="q", output="kitten", reference="sitting")
+        s = LevenshteinDistance().score(run)
+        assert 0.0 < s.value < 1.0
+
+    def test_empty_both(self):
+        run = Run(id="1", input="q", output="", reference="")
+        s = LevenshteinDistance().score(run)
+        assert s.value == 1.0
+
+    def test_missing_reference(self):
+        run = Run(id="1", input="q", output="hello")
+        with pytest.raises(ScoringError):
+            LevenshteinDistance().score(run)
+
+    def test_properties(self):
+        scorer = LevenshteinDistance()
+        assert scorer.name == "levenshtein"
+        assert scorer.requires_reference is True
+
+    def test_metadata(self):
+        run = Run(id="1", input="q", output="cat", reference="car")
+        s = LevenshteinDistance().score(run)
+        assert s.metadata["edit_distance"] == 1
+
+
+class TestFuzzyMatch:
+    def test_identical(self):
+        run = Run(id="1", input="q", output="hello", reference="hello")
+        s = FuzzyMatch().score(run)
+        assert s.value == 1.0
+
+    def test_similar(self):
+        run = Run(id="1", input="q", output="hello world", reference="hello world!")
+        s = FuzzyMatch().score(run)
+        assert s.value > 0.9
+
+    def test_different(self):
+        run = Run(id="1", input="q", output="abc", reference="xyz")
+        s = FuzzyMatch().score(run)
+        assert s.value < 0.5
+
+    def test_missing_reference(self):
+        run = Run(id="1", input="q", output="hello")
+        with pytest.raises(ScoringError):
+            FuzzyMatch().score(run)
+
+    def test_properties(self):
+        scorer = FuzzyMatch()
+        assert scorer.name == "fuzzy_match"
+        assert scorer.requires_reference is True
+
+
+class TestBLEU:
+    def test_identical(self):
+        run = Run(id="1", input="q", output="the cat sat on the mat", reference="the cat sat on the mat")
+        s = BLEU().score(run)
+        assert s.value == pytest.approx(1.0)
+
+    def test_no_overlap(self):
+        run = Run(id="1", input="q", output="aaa bbb ccc", reference="xxx yyy zzz")
+        s = BLEU().score(run)
+        assert s.value == 0.0
+
+    def test_partial_overlap(self):
+        # Use max_n=2 since short sentences rarely share 4-grams
+        run = Run(id="1", input="q", output="the cat sat on the mat", reference="the cat is on the mat")
+        s = BLEU(max_n=2).score(run)
+        assert 0.0 < s.value < 1.0
+
+    def test_empty_output(self):
+        run = Run(id="1", input="q", output="", reference="hello world")
+        s = BLEU().score(run)
+        assert s.value == 0.0
+
+    def test_empty_reference(self):
+        run = Run(id="1", input="q", output="hello", reference="")
+        s = BLEU().score(run)
+        assert s.value == 0.0
+
+    def test_missing_reference(self):
+        run = Run(id="1", input="q", output="hello")
+        with pytest.raises(ScoringError):
+            BLEU().score(run)
+
+    def test_custom_max_n(self):
+        run = Run(id="1", input="q", output="a b c", reference="a b c")
+        s = BLEU(max_n=2).score(run)
+        assert s.value == pytest.approx(1.0)
+
+    def test_brevity_penalty(self):
+        run = Run(id="1", input="q", output="cat", reference="the cat sat on the mat")
+        s = BLEU().score(run)
+        assert s.metadata["brevity_penalty"] < 1.0
+
+    def test_properties(self):
+        scorer = BLEU()
+        assert scorer.name == "bleu"
+        assert scorer.requires_reference is True
+
+
+class TestROUGE:
+    def test_identical(self):
+        run = Run(id="1", input="q", output="the cat sat on the mat", reference="the cat sat on the mat")
+        s = ROUGE().score(run)
+        assert s.value == pytest.approx(1.0)
+
+    def test_no_overlap(self):
+        run = Run(id="1", input="q", output="aaa bbb ccc", reference="xxx yyy zzz")
+        s = ROUGE().score(run)
+        assert s.value == 0.0
+
+    def test_partial_overlap(self):
+        run = Run(id="1", input="q", output="the cat sat on the mat", reference="the cat is on the mat")
+        s = ROUGE().score(run)
+        assert 0.0 < s.value < 1.0
+
+    def test_empty_output(self):
+        run = Run(id="1", input="q", output="", reference="hello world")
+        s = ROUGE().score(run)
+        assert s.value == 0.0
+
+    def test_missing_reference(self):
+        run = Run(id="1", input="q", output="hello")
+        with pytest.raises(ScoringError):
+            ROUGE().score(run)
+
+    def test_metadata_has_precision_recall(self):
+        run = Run(id="1", input="q", output="a b c d", reference="a b c")
+        s = ROUGE().score(run)
+        assert "precision" in s.metadata
+        assert "recall" in s.metadata
+        assert "lcs_length" in s.metadata
+        assert s.metadata["recall"] == pytest.approx(1.0)
+
+    def test_properties(self):
+        scorer = ROUGE()
+        assert scorer.name == "rouge_l"
+        assert scorer.requires_reference is True
+
+
+# ============================================================
+# New Scorers: Token-Level (token.py)
+# ============================================================
+
+class TestTokenF1:
+    def test_identical(self):
+        run = Run(id="1", input="q", output="the cat sat", reference="the cat sat")
+        s = TokenF1().score(run)
+        assert s.value == pytest.approx(1.0)
+
+    def test_no_overlap(self):
+        run = Run(id="1", input="q", output="aaa bbb", reference="xxx yyy")
+        s = TokenF1().score(run)
+        assert s.value == 0.0
+
+    def test_partial_overlap(self):
+        run = Run(id="1", input="q", output="the quick brown fox", reference="the quick fox jumps")
+        s = TokenF1().score(run)
+        assert 0.0 < s.value < 1.0
+        # 3 common tokens, 4 output, 4 reference: P=3/4, R=3/4, F1=3/4
+        assert s.value == pytest.approx(0.75)
+
+    def test_ignore_case(self):
+        run = Run(id="1", input="q", output="Hello World", reference="hello world")
+        s = TokenF1(ignore_case=True).score(run)
+        assert s.value == pytest.approx(1.0)
+
+    def test_ignore_punctuation(self):
+        run = Run(id="1", input="q", output="hello, world!", reference="hello world")
+        s = TokenF1(ignore_punctuation=True).score(run)
+        assert s.value == pytest.approx(1.0)
+
+    def test_both_empty(self):
+        run = Run(id="1", input="q", output="", reference="")
+        s = TokenF1().score(run)
+        assert s.value == 1.0
+
+    def test_missing_reference(self):
+        run = Run(id="1", input="q", output="hello")
+        with pytest.raises(ScoringError):
+            TokenF1().score(run)
+
+    def test_metadata(self):
+        run = Run(id="1", input="q", output="a b c", reference="a b d")
+        s = TokenF1().score(run)
+        assert s.metadata["precision"] == pytest.approx(2 / 3)
+        assert s.metadata["recall"] == pytest.approx(2 / 3)
+        assert s.metadata["common_tokens"] == 2
+
+    def test_properties(self):
+        scorer = TokenF1()
+        assert scorer.name == "token_f1"
+        assert scorer.requires_reference is True
+
+
+class TestLengthRatio:
+    def test_equal_length(self):
+        run = Run(id="1", input="q", output="hello", reference="world")
+        s = LengthRatio().score(run)
+        assert s.value == pytest.approx(1.0)
+
+    def test_longer_output(self):
+        run = Run(id="1", input="q", output="hello world", reference="hello")
+        s = LengthRatio().score(run)
+        assert s.value == pytest.approx(11 / 5)
+
+    def test_shorter_output(self):
+        run = Run(id="1", input="q", output="hi", reference="hello")
+        s = LengthRatio().score(run)
+        assert s.value == pytest.approx(2 / 5)
+
+    def test_empty_reference(self):
+        run = Run(id="1", input="q", output="hello", reference="")
+        s = LengthRatio().score(run)
+        assert s.value == float("inf")
+
+    def test_both_empty(self):
+        run = Run(id="1", input="q", output="", reference="")
+        s = LengthRatio().score(run)
+        assert s.value == 0.0
+
+    def test_missing_reference(self):
+        run = Run(id="1", input="q", output="hello")
+        with pytest.raises(ScoringError):
+            LengthRatio().score(run)
+
+    def test_properties(self):
+        scorer = LengthRatio()
+        assert scorer.name == "length_ratio"
+        assert scorer.requires_reference is True
+
+
+# ============================================================
+# New Scorers: Semantic (semantic.py)
+# ============================================================
+
+class TestCosineSimilarity:
+    def _mock_embedding(self, monkeypatch, emb_a, emb_b):
+        """Mock litellm.embedding to return given embeddings."""
+        def mock_embedding(*args, **kwargs):
+            return type("R", (), {
+                "data": [
+                    {"embedding": emb_a},
+                    {"embedding": emb_b},
+                ]
+            })()
+
+        import litellm
+        monkeypatch.setattr(litellm, "embedding", mock_embedding)
+
+    def test_identical_embeddings(self, monkeypatch):
+        self._mock_embedding(monkeypatch, [1.0, 0.0, 0.0], [1.0, 0.0, 0.0])
+        run = Run(id="1", input="q", output="hello", reference="hello")
+        s = CosineSimilarity().score(run)
+        assert s.value == pytest.approx(1.0)
+
+    def test_orthogonal_embeddings(self, monkeypatch):
+        self._mock_embedding(monkeypatch, [1.0, 0.0], [0.0, 1.0])
+        run = Run(id="1", input="q", output="cat", reference="dog")
+        s = CosineSimilarity().score(run)
+        assert s.value == pytest.approx(0.0)
+
+    def test_similar_embeddings(self, monkeypatch):
+        self._mock_embedding(monkeypatch, [1.0, 1.0], [1.0, 0.9])
+        run = Run(id="1", input="q", output="a", reference="b")
+        s = CosineSimilarity().score(run)
+        assert s.value > 0.9
+
+    def test_missing_reference(self):
+        run = Run(id="1", input="q", output="hello")
+        with pytest.raises(ScoringError):
+            CosineSimilarity().score(run)
+
+    def test_api_failure(self, monkeypatch):
+        def mock_embedding(*args, **kwargs):
+            raise Exception("API error")
+
+        import litellm
+        monkeypatch.setattr(litellm, "embedding", mock_embedding)
+
+        run = Run(id="1", input="q", output="hello", reference="world")
+        with pytest.raises(ScoringError, match="Embedding call failed"):
+            CosineSimilarity().score(run)
+
+    def test_properties(self):
+        scorer = CosineSimilarity()
+        assert scorer.name == "cosine_similarity"
+        assert scorer.requires_reference is True
+        assert scorer.cacheable is True
+
+    def test_metadata(self, monkeypatch):
+        self._mock_embedding(monkeypatch, [1.0, 0.5, 0.3], [0.9, 0.4, 0.2])
+        run = Run(id="1", input="q", output="a", reference="b")
+        s = CosineSimilarity().score(run)
+        assert s.metadata["model"] == "text-embedding-3-small"
+        assert s.metadata["embedding_dimensions"] == 3
