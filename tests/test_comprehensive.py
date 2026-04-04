@@ -133,6 +133,19 @@ class TestDataset:
             for i in range(n)
         ]
 
+    def test_rejects_dicts(self):
+        with pytest.raises(TypeError, match="must be Run objects"):
+            Dataset([
+                {"input": "q", "output": "a"},
+            ])
+
+    def test_rejects_mixed_types(self):
+        with pytest.raises(TypeError, match="got str at index 1"):
+            Dataset(runs=[
+                Run(id="1", input="q", output="a"),
+                "not a run",
+            ])
+
     def test_from_runs(self):
         runs = self._make_runs()
         ds = Dataset.from_runs(runs, source="test")
@@ -1004,8 +1017,8 @@ class TestEvaluate:
         results = evaluate(ds, scorers=[ExactMatch()], config=cfg)
         assert len(results.scores["exact_match"]) == 2
 
-    def test_judge_failure_gives_clear_error(self, monkeypatch):
-        """When all judge calls fail, aggregation should not crash with AttributeError."""
+    def test_judge_failure_gives_clear_warning(self, monkeypatch):
+        """When all judge calls fail, user should see a clear warning, not silent empty results."""
         def mock_completion(*args, **kwargs):
             raise Exception("No API key set")
 
@@ -1018,10 +1031,11 @@ class TestEvaluate:
         judge = LLMJudge(LLMConfig(model="gpt-4o"), rubric)
         cfg = EvalConfig(cache_enabled=False, fail_fast=False, progress_bar=False)
 
-        # Should not raise AttributeError on NoneType
-        results = evaluate(ds, judges=[judge], config=cfg)
+        with pytest.warns(UserWarning, match="ALL evaluations failed"):
+            results = evaluate(ds, judges=[judge], config=cfg)
+
         assert len(results.failed_runs) == 1
-        assert results.aggregates == {} or "overall_mean" not in results.aggregates
+        assert results.aggregates == {}
 
 
 # ============================================================

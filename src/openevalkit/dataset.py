@@ -22,6 +22,15 @@ class Dataset:
     metadata: Dict[str, Any] = field(default_factory=dict)
     version: str = "1.0"
 
+    def __post_init__(self):
+        """Validate that all items are Run objects."""
+        for i, item in enumerate(self.runs):
+            if not isinstance(item, Run):
+                raise TypeError(
+                    f"Dataset items must be Run objects, got {type(item).__name__} at index {i}. "
+                    f"Use: Dataset([Run(id='1', input='...', output='...'), ...])"
+                )
+
     @classmethod
     def from_runs(cls, runs: List[Run], **metadata) -> Dataset:
         "Creates a dataset from a list of runs"

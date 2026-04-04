@@ -179,13 +179,34 @@ def evaluate(
                 aggregates.update({f"{judge.name}_{k}": v for k, v in agg.items()})
     
     elapsed = time.time() - start_time
-    
+
+    # Warn clearly if there were failures
+    if failed_runs:
+        import warnings
+        # Group failures by error message for cleaner output
+        error_msgs = {}
+        for run_id, evaluator_name, error in failed_runs:
+            key = f"{evaluator_name}: {type(error).__name__}: {error}"
+            error_msgs.setdefault(key, []).append(run_id)
+
+        parts = [f"\n{len(failed_runs)}/{len(dataset)} evaluation(s) failed:"]
+        for msg, run_ids in error_msgs.items():
+            parts.append(f"  - {msg} (runs: {run_ids[:5]}{'...' if len(run_ids) > 5 else ''})")
+
+        if not aggregates:
+            parts.append(
+                "  ALL evaluations failed — aggregates are empty. "
+                "Check your API key and model configuration."
+            )
+
+        warnings.warn("\n".join(parts))
+
     if config.verbose:
         print(f"\nEvaluation complete in {elapsed:.2f}s")
         print(f"  Successful: {len(dataset) - len(failed_runs)}/{len(dataset)}")
         if failed_runs:
             print(f"  Failed: {len(failed_runs)}")
-    
+
     return EvaluationResult(
         scores=all_scores,
         judgments=all_judgments,
